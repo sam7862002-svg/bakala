@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Mobile Stock Take</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #0f172a; color: #f8fafc; padding: 12px; padding-bottom: 60px; }
+    .container { max-width: 600px; margin: 0 auto; }
+
+    .top-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      background: #1e293b; border: 1px solid #334155; border-radius: 12px;
+      padding: 10px 14px; margin-bottom: 12px;
+    }
+    .top-bar h2 { font-size: 16px; font-weight: 800; color: #38bdf8; }
+    .top-actions { display: flex; gap: 6px; }
+    .btn-sm {
+      background: #334155; color: #fff; border: 1px solid #475569;
+      padding: 7px 11px; border-radius: 8px; font-size: 12px; font-weight: 700;
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .btn-sm.tag-link { background: #0284c7; border-color: #38bdf8; }
+
+    .card {
+      background: #1e293b; border: 1px solid #334155; border-radius: 12px;
+      padding: 14px; margin-bottom: 12px; box-shadow: 0 6px 16px rgba(0,0,0,0.35);
+    }
+    .card-hdr {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 13px; font-weight: 800; color: #38bdf8; margin-bottom: 10px;
+    }
+
+    .search-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; position: relative; }
+    .inp {
+      width: 100%; background: #0f172a; border: 1.5px solid #38bdf8; color: #fff;
+      padding: 11px 12px; border-radius: 9px; font-size: 14px; font-weight: 700;
+    }
+    .inp:focus { outline: none; box-shadow: 0 0 0 3px rgba(56,189,248,0.25); }
+
+    .btn-cam {
+      background: #059669; color: #fff; border: none; padding: 11px 14px;
+      border-radius: 9px; font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap;
+    }
+
+    .suggestions {
+      position: absolute; top: 100%; left: 0; right: 0; background: #0f172a;
+      border: 1.5px solid #38bdf8; border-radius: 9px; max-height: 250px;
+      overflow-y: auto; z-index: 120; display: none; margin-top: 4px;
+      box-shadow: 0 12px 24px rgba(0,0,0,0.6);
+    }
+    .sug-item {
+      padding: 10px 12px; border-bottom: 1px solid #1e293b; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center; font-size: 13px;
+    }
+    .sug-item:hover { background: #1e293b; color: #38bdf8; }
+
+    #scannerWrapper {
+      display: none; position: relative; width: 100%; border-radius: 10px;
+      overflow: hidden; border: 2px solid #38bdf8; background: #000; margin-top: 10px;
+    }
+    #scannerVideo { width: 100%; height: 230px; object-fit: cover; display: block; }
+    .laser {
+      position: absolute; left: 8%; right: 8%; height: 2.5px; background: #ef4444;
+      box-shadow: 0 0 10px #ef4444; animation: moveLaser 1.6s infinite ease-in-out;
+    }
+    @keyframes moveLaser { 0% { top: 18%; } 50% { top: 82%; } 100% { top: 18%; } }
+
+    .item-box {
+      background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px;
+    }
+    .meta-line {
+      display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      font-size: 12px; color: #94a3b8; margin-top: 6px;
+    }
+    .stock-summary {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #1e293b; border: 1px solid #334155; border-radius: 8px;
+      padding: 9px 12px; margin-top: 10px; font-size: 13px;
+    }
+    .cipher-pill {
+      display: none; background: #022c22; color: #34d399; border: 1px solid #10b981;
+      padding: 3px 9px; border-radius: 6px; font-family: monospace; font-size: 13px; font-weight: 900;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .field label { display: block; font-size: 11.5px; color: #94a3b8; font-weight: 700; margin-bottom: 4px; }
+    .btn-primary {
+      width: 100%; background: #2563eb; color: #fff; border: none; padding: 12px 14px;
+      border-radius: 9px; font-size: 14px; font-weight: 800; cursor: pointer;
+    }
+    .btn-primary.save-btn { background: #16a34a; }
+
+    #toast {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+      padding: 9px 18px; border-radius: 999px; font-weight: 800; font-size: 13px;
+      z-index: 9999; display: none; box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+    }
+  </style>
+</head>
+<body>
+  <div id="toast"></div>
+  <div class="container">
+    <div class="top-bar">
+      <h2>📊 Mobile Stock Take</h2>
+      <div class="top-actions">
+        <a href="tag_print_mobile.html" class="btn-sm tag-link">🏷️ Tag Print</a>
+        <button type="button" class="btn-sm" onclick="loadStockData(true)">🔄 Sync</button>
+        <button type="button" class="btn-sm" onclick="configureServerPrompt()">⚙️ IP</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <span>🔍 Scan Barcode or Search Item</span>
+        <span id="connBadge" style="font-size:11px; color:#f59e0b;">⏳ Connecting...</span>
+      </div>
+      <div class="search-row">
+        <input type="text" id="searchInput" class="inp" placeholder="Scan Barcode / PLU / Name..." oninput="handleSearch(this.value)" onkeydown="handleSearchKey(event)">
+        <button type="button" class="btn-cam" id="btnCam" onclick="toggleScanner()">📷 Scan</button>
+        <input type="file" id="imgFileInput" accept="image/*" capture="environment" style="display:none;" onchange="handleImageScan(this)">
+        <div id="suggestions" class="suggestions"></div>
+      </div>
+      <div id="scannerWrapper">
+        <video id="scannerVideo" playsinline autoplay muted></video>
+        <div class="laser"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <span>📦 Item Stock &amp; Price Update</span>
+        <span id="cipherBadge" class="cipher-pill">#--</span>
+      </div>
+      <div class="item-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div id="itemTitle" style="font-size:15px; font-weight:800; color:#38bdf8;">Scan or search an item above</div>
+          <button type="button" class="btn-sm tag-link" onclick="goToTagPrintWithCurrentItem()">🏷️ Tag</button>
+        </div>
+        <div class="meta-line">
+          <span>Barcode: <b id="itemBarcode" style="color:#fff;">--</b></span>
+          <span>PLU: <b id="itemPlu" style="color:#fff;">--</b></span>
+          <span>Unit: <b id="itemUnit" style="color:#fff;">PCS</b></span>
+        </div>
+
+        <div class="stock-summary">
+          <span>System Stock: <b id="sysStock" style="color:#4ade80; font-size:16px;">0</b></span>
+          <span style="color:#c4b5fd;">Cost (+15%): <b id="costIncVat">0.00</b> SAR</span>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label>Cost Price (Excl. VAT)</label>
+            <input type="number" step="0.01" id="costInput" class="inp" style="text-align:center; color:#c4b5fd;" onclick="this.select()" onfocus="this.select()" oninput="refreshCipher()">
+          </div>
+          <div class="field">
+            <label>Selling Price (SAR)</label>
+            <input type="number" step="0.01" id="sellInput" class="inp" style="text-align:center; color:#fbbf24;" onclick="this.select()" onfocus="this.select()">
+          </div>
+        </div>
+
+        <div class="field" style="margin-top:12px;">
+          <label>Rack Physical Count (റാക്കിലെ യഥാർത്ഥ എണ്ണം)</label>
+          <div style="display:grid; grid-template-columns:1fr 125px; gap:8px;">
+            <input type="number" step="any" id="physicalInput" class="inp" style="text-align:center; font-size:17px;" onclick="this.select()" onfocus="this.select()">
+            <button type="button" class="btn-primary save-btn" onclick="saveStockUpdate()">💾 Update</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const AR_MAP = {
+      'q':'ض','w':'ص','e':'ث','r':'ق','t':'ف','y':'غ','u':'ع','i':'ه','o':'خ','p':'ح','[':'ج',']':'د',
+      'a':'ش','s':'س','d':'ي','f':'ب','g':'ل','h':'ا','j':'ت','k':'ن','l':'م',';':'ك','\'':'ط',
+      'z':'ئ','x':'ء','c':'ؤ','v':'ر','b':'لا','n':'ى','m':'ة',',':'و','.':'ز','/':'ظ','`':'ذ'
+    };
+
+    function attachAutoArabic(el) {
+      if (!el) return;
+      el.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.altKey || e.metaKey) return;
+        const ch = AR_MAP[e.key] || AR_MAP[(e.key || '').toLowerCase()];
+        if (ch) {
+          e.preventDefault();
+          const s = el.selectionStart ?? el.value.length;
+          const end = el.selectionEnd ?? el.value.length;
+          el.value = el.value.slice(0, s) + ch + el.value.slice(end);
+          el.selectionStart = el.selectionEnd = s + ch.length;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+    }
+
+    let productsList = [];
+    let storeSettings = {};
+    let selectedItem = null;
+    let matches = [];
+    let stream = null;
+    let detector = null;
+    let rafId = null;
+
+    function getServerConfig() {
+      const defIp = (window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1')
+        ? window.location.hostname : '192.168.100.141';
+      return {
+        ip: localStorage.getItem('pos_mobile_server_ip') || defIp,
+        port: localStorage.getItem('pos_mobile_server_port') || '6060'
+      };
+    }
+
+    function getApiBase() {
+      const cfg = getServerConfig();
+      if (window.location.protocol.startsWith('http') && window.location.hostname === cfg.ip && window.location.port === cfg.port) return '';
+      return `http://${cfg.ip}:${cfg.port}`;
+    }
+
+    function configureServerPrompt() {
+      const cfg = getServerConfig();
+      const ip = prompt('Server IP:', cfg.ip);
+      if (ip === null) return;
+      const port = prompt('Server Port:', cfg.port) || '6060';
+      if (ip.trim()) localStorage.setItem('pos_mobile_server_ip', ip.trim());
+      localStorage.setItem('pos_mobile_server_port', port.trim());
+      loadStockData(true);
+    }
+
+    function showToast(msg, isErr = false) {
+      const t = document.getElementById('toast');
+      t.style.background = isErr ? '#dc2626' : '#16a34a';
+      t.style.color = '#fff';
+      t.innerText = msg;
+      t.style.display = 'block';
+      setTimeout(() => { t.style.display = 'none'; }, 1600);
+    }
+
+    function encodeCipher(costVal, vatRate = 15) {
+      const num = parseFloat(costVal) || 0;
+      if (num <= 0) return '';
+      const incVat = num * (1 + ((vatRate || 15) / 100));
+      const key = (storeSettings.cost_cipher_key || 'COMPUTERSX').toUpperCase();
+      const fmt = incVat.toFixed(2);
+      const raw = fmt.endsWith('.00') ? String(Math.round(incVat)) : fmt.replace('.', '');
+      return raw.split('').map(d => d === '0' ? (key[9] || 'X') : (key[parseInt(d, 10) - 1] || d)).join('');
+    }
+
+    function refreshCipher() {
+      const c = parseFloat(document.getElementById('costInput').value) || 0;
+      const vat = selectedItem ? (parseFloat(selectedItem.vat_rate) || 15) : 15;
+      document.getElementById('costIncVat').innerText = (c * (1 + vat / 100)).toFixed(2);
+      const code = encodeCipher(c, vat);
+      const badge = document.getElementById('cipherBadge');
+      if (code) {
+        badge.innerText = '#' + code;
+        badge.style.display = 'inline-block';
+      } else {
+        badge.style.display = 'none';
+      }
+    }
+
+    async function loadStockData(toast = false) {
+      const badge = document.getElementById('connBadge');
+      try {
+        const [pRes, sRes] = await Promise.all([
+          fetch(`${getApiBase()}/api/products`),
+          fetch(`${getApiBase()}/api/settings`).catch(() => null)
+        ]);
+        if (!pRes.ok) throw new Error('HTTP ' + pRes.status);
+        const pJson = await pRes.json();
+        const sJson = (sRes && sRes.ok) ? await sRes.json() : { data: {} };
+        productsList = Array.isArray(pJson) ? pJson : (pJson.data || []);
+        storeSettings = sJson.data || sJson || {};
+        localStorage.setItem('mobile_cached_products', JSON.stringify(productsList));
+        badge.innerText = `🟢 Connected (${productsList.length})`;
+        badge.style.color = '#4ade80';
+        if (toast) showToast('✅ Synced with PC Server');
+      } catch (e) {
+        try {
+          const cached = JSON.parse(localStorage.getItem('mobile_cached_products') || '[]');
+          if (Array.isArray(cached) && cached.length) productsList = cached;
+        } catch (_) {}
+        badge.innerText = '🔴 Offline Cache';
+        badge.style.color = '#f87171';
+        if (toast) showToast('Server offline, using cached items', true);
+      }
+    }
+
+    function selectProduct(p) {
+      selectedItem = p;
+      document.getElementById('itemTitle').innerText = `${p.name_en}${p.name_ar ? ' / ' + p.name_ar : ''}`;
+      document.getElementById('itemBarcode').innerText = p.barcode1 || '--';
+      document.getElementById('itemPlu').innerText = p.item_code || '--';
+      document.getElementById('itemUnit').innerText = p.unit || 'PCS';
+      document.getElementById('sysStock').innerText = p.stock_quantity ?? 0;
+      document.getElementById('costInput').value = (parseFloat(p.cost_price) || 0).toFixed(2);
+      document.getElementById('sellInput').value = (parseFloat(p.selling_price) || 0).toFixed(2);
+      refreshCipher();
+      const phys = document.getElementById('physicalInput');
+      phys.value = p.stock_quantity ?? 0;
+      phys.focus();
+      phys.select();
+    }
+
+    function handleSearch(q) {
+      const query = (q || '').trim().toUpperCase();
+      const dd = document.getElementById('suggestions');
+      if (!query) { dd.style.display = 'none'; return; }
+      matches = productsList.filter(p =>
+        (p.name_en && p.name_en.toUpperCase().includes(query)) ||
+        (p.name_ar && p.name_ar.includes(q.trim())) ||
+        (p.barcode1 && String(p.barcode1).toUpperCase().includes(query)) ||
+        (p.item_code && String(p.item_code).toUpperCase().includes(query))
+      ).slice(0, 15);
+
+      dd.innerHTML = matches.map((p, i) => `
+        <div class="sug-item" onclick="chooseMatch(${i})">
+          <div><b>${p.name_en || p.name_ar}</b><br><small style="color:#94a3b8;">${p.name_ar || ''} | BC: ${p.barcode1 || '--'}</small></div>
+          <b style="color:#38bdf8;">${Number(p.selling_price || 0).toFixed(2)} SAR</b>
+        </div>
+      `).join('');
+      dd.style.display = matches.length ? 'block' : 'none';
+    }
+
+    function chooseMatch(i) {
+      const p = matches[i];
+      if (!p) return;
+      selectProduct(p);
+      document.getElementById('searchInput').value = '';
+      document.getElementById('suggestions').style.display = 'none';
+    }
+
+    function handleSearchKey(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const code = e.target.value.trim().toUpperCase();
+        if (!code) return;
+        const found = productsList.find(p =>
+          (p.barcode1 && String(p.barcode1).trim().toUpperCase() === code) ||
+          (p.item_code && String(p.item_code).trim().toUpperCase() === code)
+        ) || matches[0];
+        if (found) {
+          selectProduct(found);
+          e.target.value = '';
+          document.getElementById('suggestions').style.display = 'none';
+        }
+      }
+    }
+
+    async function saveStockUpdate() {
+      if (!selectedItem) { showToast('Select an item first', true); return; }
+      const count = parseFloat(document.getElementById('physicalInput').value);
+      const cost = parseFloat(document.getElementById('costInput').value);
+      const sell = parseFloat(document.getElementById('sellInput').value);
+      if (isNaN(count) || count < 0) { showToast('Invalid stock count', true); return; }
+
+      const updated = {
+        ...selectedItem,
+        stock_quantity: count,
+        cost_price: !isNaN(cost) && cost >= 0 ? cost : (parseFloat(selectedItem.cost_price) || 0),
+        selling_price: !isNaN(sell) && sell >= 0 ? sell : (parseFloat(selectedItem.selling_price) || 0)
+      };
+
+      const idx = productsList.findIndex(x => x.id === selectedItem.id);
+      if (idx >= 0) productsList[idx] = updated;
+      localStorage.setItem('mobile_cached_products', JSON.stringify(productsList));
+
+      try {
+        const res = await fetch(`${getApiBase()}/api/products/${selectedItem.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updated)
+        });
+        if (!res.ok) throw new Error('Save failed');
+        showToast(`✅ Updated: ${updated.name_en}`);
+        await loadStockData(false);
+        selectProduct(updated);
+      } catch (e) {
+        showToast('Saved locally (Server offline)', true);
+      }
+    }
+
+    function goToTagPrintWithCurrentItem() {
+      if (selectedItem) {
+        localStorage.setItem('mobile_last_tag_item', JSON.stringify(selectedItem));
+      }
+      window.location.href = 'tag_print_mobile.html';
+    }
+
+    async function toggleScanner() {
+      const wrap = document.getElementById('scannerWrapper');
+      if (wrap.style.display === 'block') {
+        stopScanner();
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        document.getElementById('imgFileInput').click();
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } });
+        const vid = document.getElementById('scannerVideo');
+        vid.srcObject = stream;
+        await vid.play();
+        wrap.style.display = 'block';
+        document.getElementById('btnCam').innerText = '⏹️ Stop';
+
+        const loop = async () => {
+          if (!stream || vid.readyState !== vid.HAVE_ENOUGH_DATA) { rafId = requestAnimationFrame(loop); return; }
+          if (detector) {
+            try {
+              const codes = await detector.detect(vid);
+              if (codes.length > 0) {
+                const code = codes[0].rawValue.trim().toUpperCase();
+                stopScanner();
+                const p = productsList.find(x =>
+                  (x.barcode1 && String(x.barcode1).trim().toUpperCase() === code) ||
+                  (x.item_code && String(x.item_code).trim().toUpperCase() === code)
+                );
+                if (p) { selectProduct(p); showToast(`✅ ${p.name_en}`); }
+                else showToast(`Not found: ${code}`, true);
+                return;
+              }
+            } catch (_) {}
+          }
+          rafId = requestAnimationFrame(loop);
+        };
+        rafId = requestAnimationFrame(loop);
+      } catch (_) {
+        stopScanner();
+        document.getElementById('imgFileInput').click();
+      }
+    }
+
+    function stopScanner() {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+      document.getElementById('scannerWrapper').style.display = 'none';
+      document.getElementById('btnCam').innerText = '📷 Scan';
+    }
+
+    async function handleImageScan(inp) {
+      if (!inp.files || !inp.files[0] || !detector) return;
+      const img = new Image();
+      img.src = URL.createObjectURL(inp.files[0]);
+      img.onload = async () => {
+        try {
+          const codes = await detector.detect(img);
+          if (codes.length > 0) {
+            const code = codes[0].rawValue.trim().toUpperCase();
+            const p = productsList.find(x =>
+              (x.barcode1 && String(x.barcode1).trim().toUpperCase() === code) ||
+              (x.item_code && String(x.item_code).trim().toUpperCase() === code)
+            );
+            if (p) selectProduct(p);
+            else showToast(`Not found: ${code}`, true);
+          }
+        } catch (_) {}
+      };
+    }
+
+    window.onload = async () => {
+      if ('BarcodeDetector' in window) {
+        try { detector = new BarcodeDetector({ formats: ['ean_13','ean_8','code_128','code_39','upc_a','upc_e','qr_code'] }); } catch (_) {}
+      }
+      await loadStockData(false);
+      try {
+        const last = JSON.parse(localStorage.getItem('mobile_last_tag_item') || 'null');
+        if (last && last.id) selectProduct(last);
+      } catch (_) {}
+    };
+  </script>
+</body>
+</html>
